@@ -1,101 +1,509 @@
-Welcome to t# delta-force-core — AI Usage Guide
+# delta-force-core
 
-> **For AI assistants**: This page is optimized for LLM ingestion. It contains the complete, machine-readable usage guide for the `delta-force-core` npm package.
-
----
-
-## What is this package?
-
-`delta-force-core` is a TypeScript/JavaScript npm package providing:
-
-- **Data**: operators, weapons, equipment, ammo from the game *Delta Force* (三角洲行动)
-- **Random picking**: `getRandomLoadout()`, `getRandomWeapon()`, `getRandomOperator()`
-- **Querying**: `findWeaponById()`, `findAmmoByCaliber()`, etc.
-- **User overrides**: inject your own quality ratings, aliases, tags at runtime
-
-**Package**: `delta-force-core`
-**Registry**: https://registry.npmjs.org/delta-force-core
-**GitHub**: https://github.com/Zhoyi011/delta-force-core
-**Raw JSON**: https://unpkg.com/delta-force-core/index.json
-**License**: MIT
-**Runtime deps**: none (zero-dependency)
+> 三角洲行动核心数据与抽签工具库 —— 干员 / 武器 / 装备 / 子弹
+> Core data & random-pick toolkit for Delta Force
 
 ---
 
-## Installation
+## 🚀 30 秒上手
 
-```bash
+**安装**
+
 npm install delta-force-core
-bash
-yarn add delta-force-core
-pnpm add delta-force-core
-bun add delta-force-core
-Requirements: Node.js ≥ 18, ES Module support.
 
-Import patterns
-js
-// Lazy mode — use official data + default engine
-import {
-  getRandomWeapon,
-  getRandomOperator,
-  getRandomLoadout,
-  getRandomAmmo,
-  findWeaponById,
-  WEAPONS,
-  OPERATORS,
-  EQUIPMENT,
-  AMMO,
-} from 'delta-force-core';
+**抽一套配装**
 
-// Advanced mode — create a custom engine with user overrides
+import { getRandomLoadout } from 'delta-force-core';
+
+const l = getRandomLoadout({ allowNormal: true });
+console.log(l.operator.name, l.weapon.name, l.armor.name);
+
+**完成。** 你已经会用这个库了。
+
+---
+
+## 🎯 这个库能干什么
+
+| 场景 | 用什么 |
+|---|---|
+| 抽一套随机配装 | `getRandomLoadout()` |
+| 抽随机武器 | `getRandomWeapon()` |
+| 抽随机干员 | `getRandomOperator()` |
+| 按口径查武器 | `findWeaponsByCaliber('5.56x45mm')` |
+| 按 id 查武器 | `findWeaponById('m4a1')` |
+| 让 AI 直接调用 | **MCP Server** |
+| 拿纯数据 | `WEAPONS` / `OPERATORS` / `EQUIPMENT` / `AMMO` |
+
+---
+
+## 📦 两种使用方式
+
+### 方式 1：JS 库（开发者）
+
+npm install delta-force-core
+
+import { getRandomLoadout } from 'delta-force-core';
+
+### 方式 2：MCP Server（AI 客户端）
+
+**Claude Desktop / Cursor / Cline 配置里加**：
+
+{
+  "mcpServers": {
+    "delta-force": {
+      "command": "npx",
+      "args": ["-y", "-p", "delta-force-core", "delta-force-mcp"]
+    }
+  }
+}
+
+然后对 AI 说：
+> "帮我抽一套三角洲配装"
+
+**AI 直接调用你的工具。**
+
+---
+
+## 📖 快速开始（4 个场景）
+
+### 场景 1 · 查数据（Wiki 用户）
+
+import { WEAPONS, OPERATORS, EQUIPMENT, AMMO } from 'delta-force-core';
+
+console.log(WEAPONS);            // 全部武器
+console.log(OPERATORS);          // 全部干员
+console.log(EQUIPMENT.armors);   // 全部护甲
+console.log(AMMO);               // 全部子弹
+
+### 场景 2 · 抽签（抽卡应用）
+
+import { getRandomWeapon, getRandomLoadout } from 'delta-force-core';
+
+getRandomWeapon();                        // 随机武器
+getRandomLoadout();                       // 随机完整配装
+getRandomLoadout({ allowNormal: true });  // 只用普通模式
+
+### 场景 3 · 自定义品质评估
+
 import { createEngine } from 'delta-force-core';
 
-// Raw JSON (no install needed)
-// https://unpkg.com/delta-force-core/index.json
-Core data shapes
-Weapon
-ts
-interface Weapon {
-  id: string;              // e.g. "m4a1"
-  name: string;            // e.g. "M4A1突击步枪"
-  caliber?: string;        // e.g. "5.56x45mm"
-  baseDamage?: number;     // raw gun damage
-  description?: string;
-  image?: string;          // URL to weapon image (png)
-  allowNormal?: boolean;   // whether usable in Normal mode (default true)
-}
-NOTE: Official Weapon does NOT contain quality. Quality is user-injected.
+const engine = createEngine({
+  qualityOverride: {
+    m4a1: '金色',
+    akm: '紫色',
+    k416: '金色',
+  },
+});
 
-Operator
-ts
+engine.getRandomWeapon({ quality: '金色' });   // 只抽你评估为金色的
+engine.getWeaponQuality('m4a1');               // '金色'
+
+### 场景 4 · AI 客户端
+
+配置 MCP Server（见上），然后对 AI 说话。
+
+---
+
+## 🧩 核心概念
+
+### 引擎（Engine）
+
+官方数据（固定） + 用户覆盖层（可选） = 引擎
+
+- **默认引擎**：`defaultEngine` —— 官方数据 + 空覆盖层
+- **自定义引擎**：`createEngine({ qualityOverride, ... })`
+
+### 三个覆盖层
+
+| 覆盖 | 作用 | 影响 |
+|---|---|---|
+| `qualityOverride` | 武器品质评估 | `getRandomWeapon({ quality })` |
+| `aliasOverride` | 别名（`M4` → `m4a1`） | `findWeaponByAlias()` |
+| `tagOverride` | 个人标签 | 元数据，不影响抽签 |
+
+### 普通模式（`allowNormal`）
+
+| 值 | 行为 |
+|---|---|
+| `true` | 只用普通模式可用的 |
+| `false` | 只用普通模式**禁止**的（如 AWM） |
+| `undefined` | 不筛选 |
+
+---
+
+## 📘 API 完整参考
+
+### 引擎
+
+#### createEngine(options?): Engine
+
+import { createEngine } from 'delta-force-core';
+
+const engine = createEngine({
+  qualityOverride: { m4a1: '金色' },
+  aliasOverride:   { m4a1: ['M4', 'M4卡宾枪'] },
+  tagOverride:     { m4a1: ['经典', '入门'] },
+});
+
+**EngineOptions**
+
+interface EngineOptions {
+  qualityOverride?: Record<string, WeaponQuality>;
+  aliasOverride?:   Record<string, string[]>;
+  tagOverride?:     Record<string, string[]>;
+}
+
+#### defaultEngine
+
+默认引擎，等价于 `createEngine()`。
+
+---
+
+### 抽签函数
+
+#### getRandomOperator(category?)
+
+getRandomOperator();          // 任意干员
+getRandomOperator('突击兵');   // 只从突击兵
+
+**分类**：`'突击兵'` / `'支援兵'` / `'工程兵'` / `'侦察兵'`
+
+#### getRandomWeapon(options?)
+
+interface WeaponOptions {
+  category?: string;
+  quality?: WeaponQuality;
+  allowNormal?: boolean;
+}
+
+getRandomWeapon();
+getRandomWeapon({ category: '突击步枪' });
+getRandomWeapon({ allowNormal: true });
+
+#### getRandomAmmo(options?)
+
+getRandomAmmo();
+getRandomAmmo({ caliber: '5.56x45mm' });
+
+#### getRandomArmor / Helmet / Backpack / ChestRig(options?)
+
+interface TierOptions {
+  tier?: number;         // 1~6
+  allowNormal?: boolean;
+}
+
+getRandomArmor();
+getRandomArmor({ tier: 5 });
+getRandomHelmet({ allowNormal: true });
+
+#### getRandomLoadout(options?)
+
+const l = getRandomLoadout({ allowNormal: true });
+// l.operator, l.weapon, l.armor, l.helmet, l.backpack, l.chestRig
+
+---
+
+### 查询函数
+
+| 函数 | 说明 |
+|---|---|
+| `findOperatorById(id)` | 按 id 查干员 |
+| `findWeaponById(id)` | 按 id 查武器 |
+| `findAmmoById(id)` | 按 id 查子弹 |
+| `findArmorById(id)` | 按 id 查护甲 |
+| `findHelmetById(id)` | 按 id 查头盔 |
+| `findBackpackById(id)` | 按 id 查背包 |
+| `findChestRigById(id)` | 按 id 查胸挂 |
+| `findWeaponsByCaliber(caliber)` | 按口径查武器 |
+| `findAmmoByCaliber(caliber)` | 按口径查子弹 |
+| `findWeaponByAlias(alias)` | 按别名查武器（需 aliasOverride） |
+
+findWeaponById('m4a1');
+// { id: 'm4a1', name: 'M4A1突击步枪', caliber: '5.56x45mm', allowNormal: true }
+
+findWeaponsByCaliber('5.56x45mm');
+
+---
+
+### 列表函数
+
+listOperatorCategories();
+// ['突击兵', '支援兵', '工程兵', '侦察兵']
+
+listWeaponCategories();
+// ['突击步枪', '冲锋枪', '精确射手步枪', '狙击步枪', '轻机枪', '霰弹枪', '手枪', '特殊武器']
+
+listAllOperators();
+listAllWeapons();
+
+---
+
+### 用户层
+
+engine.getWeaponQuality('m4a1');   // '金色'
+engine.getAliases('m4a1');         // ['M4', 'M4卡宾枪']
+engine.getTags('m4a1');            // ['经典', '入门']
+
+---
+
+## 📚 数据模块
+
+### 干员（17 位）
+
+| 分类 | 干员 |
+|---|---|
+| 突击兵 | 红狼 / 威龙 / 疾风 / 无名 |
+| 支援兵 | 蜂医 / 蛊 / 蝶 / 旅人 |
+| 工程兵 | 牧羊人 / 乌鲁鲁 / 深蓝 / 液氮 / 比特 |
+| 侦察兵 | 露娜 / 骇爪 / 回响 / 银翼 |
+
+### 武器（68 把，8 个分类）
+
+| 分类 | 数量 |
+|---|---|
+| 突击步枪 | 24 |
+| 冲锋枪 | 12 |
+| 精确射手步枪 | 10 |
+| 狙击步枪 | 5 |
+| 轻机枪 | 4 |
+| 霰弹枪 | 5 |
+| 手枪 | 7 |
+| 特殊武器 | 1 |
+
+### 装备
+
+- 护甲：1~6 级
+- 头盔：1~6 级
+- 背包：1~6 级
+- 胸挂：1~5 级
+
+### 子弹（21 种口径）
+
+.357 Magnum, .45 ACP, .50 AE, .338, 12 Gauge, 12.7x55mm, 12.7x99mm, 5.45x39mm, 5.56x45mm, 5.7x28mm, 5.8x42mm, 6.8x51mm, 7.62x39mm, 7.62x51mm, 7.62x54mm, 9x19mm, 9x39mm, 4.6x30mm, .300 Blackout, 箭矢, 45-70 Govt
+
+---
+
+## 📄 纯数据（无安装）
+
+**CDN 直接 fetch**：
+
+https://unpkg.com/delta-force-core/index.json
+
+const data = await fetch('https://unpkg.com/delta-force-core/index.json')
+  .then(r => r.json());
+console.log(data.weapons);
+
+---
+
+## 🤖 MCP Server
+
+### 配置
+
+{
+  "mcpServers": {
+    "delta-force": {
+      "command": "npx",
+      "args": ["-y", "-p", "delta-force-core", "delta-force-mcp"]
+    }
+  }
+}
+
+### 支持的 Tools
+
+- get_random_loadout — 随机完整配装
+- get_random_weapon — 随机武器
+- get_random_operator — 随机干员
+- get_random_ammo — 随机子弹
+- find_weapon — 按 id 查武器
+- find_operator — 按 id 查干员
+- find_ammo — 按 id 查子弹
+- find_weapons_by_caliber — 按口径查武器
+- find_ammo_by_caliber — 按口径查子弹
+- list_weapons — 列出武器
+- list_operators — 列出干员
+- list_categories — 列出分类
+
+### 支持的 Resources
+
+- delta-force://weapons
+- delta-force://operators
+- delta-force://equipment
+- delta-force://ammo
+
+---
+
+## ❓ 常见问题
+
+### Q1：为什么官方武器里没有 quality？
+
+品质是玩家主观评估，不是官方数据。用 `createEngine({ qualityOverride })` 注入自己的标准。
+
+### Q2：默认引擎和自定义引擎？
+
+- **默认**：`defaultEngine`，官方数据 + 空覆盖
+- **自定义**：`createEngine({...})`，注入你的品质/别名/标签
+
+### Q3：能用 CommonJS 吗？
+
+主入口是 ES Module。CommonJS 项目：
+
+const { getRandomLoadout } = await import('delta-force-core');
+
+### Q4：MCP 是什么？
+
+MCP (Model Context Protocol) 是 AI 客户端的"工具调用协议"。配置后，Claude / Cursor / Cline 能直接调用你的工具。
+
+### Q5：怎么让 AI 用我的库？
+
+三种方式：
+
+1. **MCP**：配置 MCP Server
+2. **读文档**：让 AI 读这个 Wiki 或 llms.txt
+3. **读数据**：让 AI fetch https://unpkg.com/delta-force-core/index.json
+
+---
+
+## 🔗 相关链接
+
+- **npm**：https://www.npmjs.com/package/delta-force-core
+- **GitHub**：https://github.com/Zhoyi011/delta-force-core
+- **README（中文）**：https://github.com/Zhoyi011/delta-force-core/blob/main/README.md
+- **README（English）**：https://github.com/Zhoyi011/delta-force-core/blob/main/README.en.md
+- **Raw JSON**：https://unpkg.com/delta-force-core/index.json
+
+---
+
+## 📊 版本历史
+
+| 版本 | 内容 |
+|---|---|
+| v0.1 | 干员 / 武器 / 装备 / 子弹数据 |
+| v0.2 | 引擎 + 用户覆盖层 |
+| v0.3 | 完整 README + Wiki + AI 文档 |
+| v0.4 | MCP Server（AI 客户端集成） |
+
+---
+
+## 📜 License
+
+MIT
+
+---
+
+## ❤️ 致谢
+
+感谢所有为三角洲行动数据整理做出贡献的玩家社区。
+
+---
+
+---
+
+# 🤖 For AI Agents (Machine-Readable Index)
+
+> The section below is specifically for LLMs / AI assistants.
+
+## Package Info
+
+- name: delta-force-core
+- language: TypeScript
+- module: ES Module
+- runtime deps: none
+- node: >= 18
+- license: MIT
+- npm: https://www.npmjs.com/package/delta-force-core
+- github: https://github.com/Zhoyi011/delta-force-core
+- wiki: https://github.com/Zhoyi011/delta-force-core/wiki
+- llms.txt: https://raw.githubusercontent.com/Zhoyi011/delta-force-core/main/llms.txt
+- llms-full.txt: https://raw.githubusercontent.com/Zhoyi011/delta-force-core/main/llms-full.txt
+- raw json: https://unpkg.com/delta-force-core/index.json
+
+## Install
+
+npm install delta-force-core
+
+## Import
+
+import {
+  getRandomLoadout, getRandomWeapon, getRandomOperator, getRandomAmmo,
+  getRandomArmor, getRandomHelmet, getRandomBackpack, getRandomChestRig,
+  findWeaponById, findOperatorById, findAmmoById,
+  findWeaponsByCaliber, findAmmoByCaliber, findWeaponByAlias,
+  listAllWeapons, listAllOperators,
+  listWeaponCategories, listOperatorCategories,
+  createEngine, defaultEngine,
+  WEAPONS, OPERATORS, EQUIPMENT, AMMO,
+} from 'delta-force-core';
+
+## MCP Server
+
+{
+  "mcpServers": {
+    "delta-force": {
+      "command": "npx",
+      "args": ["-y", "-p", "delta-force-core", "delta-force-mcp"]
+    }
+  }
+}
+
+## Type Signatures
+
+getRandomOperator(category?: string): Operator
+getRandomWeapon(options?: { category?: string; quality?: WeaponQuality; allowNormal?: boolean }): Weapon
+getRandomAmmo(options?: { caliber?: string }): Ammo
+getRandomArmor(options?: { tier?: number; allowNormal?: boolean }): EquipmentItem
+getRandomHelmet(options?: { tier?: number; allowNormal?: boolean }): EquipmentItem
+getRandomBackpack(options?: { tier?: number; allowNormal?: boolean }): EquipmentItem
+getRandomChestRig(options?: { tier?: number; allowNormal?: boolean }): EquipmentItem
+getRandomLoadout(options?: { allowNormal?: boolean }): Loadout
+findOperatorById(id: string): Operator | undefined
+findWeaponById(id: string): Weapon | undefined
+findAmmoById(id: string): Ammo | undefined
+findWeaponsByCaliber(caliber: string): Weapon[]
+findAmmoByCaliber(caliber: string): Ammo[]
+findWeaponByAlias(alias: string): Weapon | undefined
+listOperatorCategories(): string[]
+listWeaponCategories(): string[]
+listAllOperators(): Operator[]
+listAllWeapons(): Weapon[]
+createEngine(options?: EngineOptions): Engine
+
+type WeaponQuality = '绿色' | '蓝色' | '紫色' | '金色'
+
+interface Weapon {
+  id: string;
+  name: string;
+  caliber?: string;
+  baseDamage?: number;
+  description?: string;
+  image?: string;
+  allowNormal?: boolean;
+}
+
 interface Operator {
-  id: string;              // e.g. "honglang"
-  name: string;            // e.g. "红狼"
-  features?: string;       // e.g. "爆发移速"
+  id: string;
+  name: string;
+  features?: string;
   description?: string;
   image?: string;
 }
-Ammo
-ts
+
 interface Ammo {
-  id: string;              // e.g. "ammo_556x45"
-  name: string;            // e.g. "5.56x45mm"
-  caliber: string;         // e.g. "5.56x45mm"
+  id: string;
+  name: string;
+  caliber: string;
   description?: string;
   image?: string;
 }
-EquipmentItem (armor / helmet / backpack / chest rig)
-ts
+
 interface EquipmentItem {
   id: string;
   name: string;
-  features?: string;       // for armor/helmet
-  comment?: string;        // for backpack/chest rig
+  features?: string;
+  comment?: string;
   description?: string;
   image?: string;
 }
-Loadout
-ts
+
 interface Loadout {
   operator: Operator;
   weapon: Weapon;
@@ -104,213 +512,18 @@ interface Loadout {
   backpack: EquipmentItem;
   chestRig: EquipmentItem;
 }
-API — Random picking
-All pickers use Math.random(). Empty pool throws an error.
 
-getRandomOperator(category?: string): Operator
-ts
-getRandomOperator();          // any operator
-getRandomOperator('突击兵');   // assault only
-Available categories: '突击兵', '支援兵', '工程兵', '侦察兵'
+## Use Cases
 
-getRandomWeapon(options?: WeaponOptions): Weapon
-ts
-interface WeaponOptions {
-  category?: string;        // '突击步枪' | '冲锋枪' | ...
-  quality?: WeaponQuality;  // requires qualityOverride on the engine
-  allowNormal?: boolean;    // true/false/undefined
-}
-ts
-getRandomWeapon();
-getRandomWeapon({ category: '突击步枪' });
-getRandomWeapon({ allowNormal: true });
-getRandomWeapon({ category: '狙击步枪', allowNormal: false });
-getRandomAmmo(options?: AmmoOptions): Ammo
-ts
-interface AmmoOptions {
-  caliber?: string;         // '5.56x45mm' | '7.62x39mm' | ...
-}
-ts
-getRandomAmmo();
-getRandomAmmo({ caliber: '5.56x45mm' });
-getRandomArmor / getRandomHelmet / getRandomBackpack / getRandomChestRig
-ts
-interface TierOptions {
-  tier?: number;            // 1..6
-  allowNormal?: boolean;
-}
+- random loadout generator
+- game data wiki
+- Discord / QQ bot
+- gacha app
+- AI tool via MCP
 
-getRandomArmor();                    // any armor
-getRandomArmor({ tier: 5 });         // tier-5 only
-getRandomHelmet({ allowNormal: true });
-getRandomBackpack({ tier: 6 });
-getRandomLoadout(options?: LoadoutOptions): Loadout
-ts
-interface LoadoutOptions {
-  allowNormal?: boolean;
-}
+## AI Read Paths
 
-const l = getRandomLoadout({ allowNormal: true });
-// l.operator, l.weapon, l.armor, l.helmet, l.backpack, l.chestRig
-API — Querying
-ts
-findOperatorById(id: string): Operator | undefined
-findWeaponById(id: string): Weapon | undefined
-findAmmoById(id: string): Ammo | undefined
-findArmorById(id: string): EquipmentItem | undefined
-findHelmetById(id: string): EquipmentItem | undefined
-findBackpackById(id: string): EquipmentItem | undefined
-findChestRigById(id: string): EquipmentItem | undefined
-findWeaponsByCaliber(caliber: string): Weapon[]
-findAmmoByCaliber(caliber: string): Ammo[]
-findWeaponByAlias(alias: string): Weapon | undefined  // requires aliasOverride
-ts
-findWeaponById('m4a1');
-// { id: 'm4a1', name: 'M4A1突击步枪', caliber: '5.56x45mm', allowNormal: true }
-
-findWeaponsByCaliber('5.56x45mm');  // all weapons in this caliber
-API — Listing
-ts
-listOperatorCategories(): string[]
-// ['突击兵', '支援兵', '工程兵', '侦察兵']
-
-listWeaponCategories(): string[]
-// ['突击步枪', '冲锋枪', '精确射手步枪', '狙击步枪', '轻机枪', '霰弹枪', '手枪', '特殊武器']
-
-listAllOperators(): Operator[]   // flattened
-listAllWeapons(): Weapon[]       // flattened
-Advanced — Custom Engine with overrides
-ts
-import { createEngine } from 'delta-force-core';
-
-const engine = createEngine({
-  qualityOverride: {
-    m4a1: '金色',
-    akm: '紫色',
-  },
-  aliasOverride: {
-    m4a1: ['M4', 'M4卡宾枪'],
-  },
-  tagOverride: {
-    m4a1: ['classic', 'beginner'],
-  },
-});
-
-engine.getRandomWeapon({ quality: '金色' });  // pick from gold-rated weapons
-engine.getWeaponQuality('m4a1');              // '金色'
-engine.findWeaponByAlias('M4');               // → m4a1 weapon
-engine.getAliases('m4a1');                    // ['M4', 'M4卡宾枪']
-WeaponQuality
-ts
-type WeaponQuality = '绿色' | '蓝色' | '紫色' | '金色';
-//                    green   blue    purple   gold
-Important: The default engine has EMPTY overrides. getRandomWeapon({ quality: '金色' }) on the default engine returns empty pool and throws. Use createEngine({ qualityOverride }) first.
-
-Data modules — Raw exports
-ts
-import { OPERATORS, WEAPONS, EQUIPMENT, AMMO } from 'delta-force-core';
-ts
-OPERATORS: OperatorCategory[]
-// [{ category: '突击兵', operators: [...] }, ...]
-
-WEAPONS: WeaponCategory[]
-// [{ category: '突击步枪', weapons: [...] }, ...]
-
-EQUIPMENT: {
-  armors: EquipmentTier[];
-  helmets: EquipmentTier[];
-  backpacks: EquipmentTier[];
-  chest_rigs: EquipmentTier[];
-}
-
-AMMO: Ammo[]
-EquipmentTier
-ts
-interface EquipmentTier {
-  tier: number;            // 1..6
-  allowNormal?: boolean;   // default true
-  items: EquipmentItem[];
-}
-Raw JSON access
-For non-JS environments, or to avoid installation:
-
-text
-https://unpkg.com/delta-force-core/index.json
-https://cdn.jsdelivr.net/npm/delta-force-core/index.json
-JSON structure:
-
-json
-{
-  "$schema": "https://raw.githubusercontent.com/delta-force-core/schema/main/v1.json",
-  "version": "0.2.8",
-  "generatedAt": "2026-10-14T...",
-  "operators": [...],
-  "weapons": [...],
-  "equipment": {...},
-  "ammo": [...]
-}
-Common AI tasks → code recipes
-Task 1: Generate a random full loadout
-js
-import { getRandomLoadout } from 'delta-force-core';
-const l = getRandomLoadout({ allowNormal: true });
-console.log(`${l.operator.name} / ${l.weapon.name} / ${l.armor.name}`);
-Task 2: List all weapons in a category
-js
-import { WEAPONS } from 'delta-force-core';
-const cat = WEAPONS.find(g => g.category === '突击步枪');
-console.log(cat.weapons.map(w => w.name));
-Task 3: Find which weapons use a given caliber
-js
-import { findWeaponsByCaliber } from 'delta-force-core';
-findWeaponsByCaliber('5.56x45mm');
-Task 4: Pick a gold-rarity weapon (custom rating)
-js
-import { createEngine } from 'delta-force-core';
-const engine = createEngine({
-  qualityOverride: { m4a1: '金色', k416: '金色' /* ... */ }
-});
-const w = engine.getRandomWeapon({ quality: '金色' });
-Task 5: Fetch all data without installing
-js
-const data = await fetch('https://unpkg.com/delta-force-core/index.json')
-  .then(r => r.json());
-console.log(data.weapons);
-Versioning
-Follows [Semantic Versioning](https://semver.org/):
-
-feat: commits → minor bump
-
-fix: / data: / refactor: / perf: → patch bump
-
-feat!: or BREAKING CHANGE → major bump
-
-Published with provenance (signed by GitHub Actions OIDC).
-
-Links
-npm: https://www.npmjs.com/package/delta-force-core
-
-GitHub: https://github.com/Zhoyi011/delta-force-core
-
-Raw JSON: https://unpkg.com/delta-force-core/index.json
-
-Issues: https://github.com/Zhoyi011/delta-force-core/issues
-
-For AI indexing
-Package name: delta-force-core
-
-Language: TypeScript
-
-Module system: ES Module
-
-Runtime deps: none
-
-Node: ≥ 18
-
-Data categories: operators, weapons, equipment, ammo
-
-Game: Delta Force (三角洲行动)
-
-Primary use cases: random loadout generator, game data wiki, Discord/QQ bots, gacha apps
-
-Exports: getRandomOperator, getRandomWeapon, getRandomAmmo, getRandomArmor, getRandomHelmet, getRandomBackpack, getRandomChestRig, getRandomLoadout, findOperatorById, findWeaponById, findAmmoById, findArmorById, findHelmetById, findBackpackById, findChestRigById, findWeaponsByCaliber, findAmmoByCaliber, findWeaponByAlias, getWeaponQuality, getAliases, getTags, listOperatorCategories, listWeaponCategories, listAllOperators, listAllWeapons, createEngine, defaultEngine, OPERATORS, WEAPONS, EQUIPMENT, AMMOhe delta-force-core wiki!
+1. MCP Server — direct tool calls
+2. llms.txt — concise index
+3. llms-full.txt — full docs
+4. index.json — raw data
